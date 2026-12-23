@@ -2,6 +2,7 @@
 
 #include "databasemanager.h"
 #include "petmodels.h"
+#include "weatherservice.h"
 
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
@@ -10,26 +11,47 @@
 #include <QtCharts/QValueAxis>
 #include <QLabel>
 #include <QTableView>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QHeaderView>
 #include <QDoubleSpinBox>
 #include <QPushButton>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QFormLayout>
-#include <QHeaderView>
 #include <QMessageBox>
+#include <QJsonArray>
+#include <QDate>
 
 QT_CHARTS_USE_NAMESPACE
 
+static QString wmoDesc(int code)
+{
+    switch (code) {
+    case 0: return "晴朗";
+    case 1: return "大部晴朗";
+    case 2: return "多云";
+    case 3: return "阴天";
+    case 45: case 48: return "雾";
+    case 51: case 53: case 55: return "毛毛雨";
+    case 61: case 63: case 65: return "降雨";
+    case 71: case 73: case 75: return "降雪";
+    case 80: case 81: case 82: return "阵雨";
+    case 95: case 96: case 99: return "雷雨";
+    default: return "未知";
+    }
+}
+
 EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget(parent), m_db(db)
 {
-    // 实时值
+    // 实时值（设备模拟器）
     m_tempValue = new QLabel("-- °C", this);
     m_tempValue->setStyleSheet("font-size:24px; font-weight:bold; color:#1976d2;");
     m_humValue = new QLabel("-- %", this);
     m_humValue->setStyleSheet("font-size:24px; font-weight:bold; color:#00838f;");
 
-    QGroupBox *liveBox = new QGroupBox("当前环境", this);
+    QGroupBox *liveBox = new QGroupBox("设备环境（模拟器）", this);
     QHBoxLayout *liveLay = new QHBoxLayout(liveBox);
     liveLay->addWidget(new QLabel("温度", liveBox));
     liveLay->addWidget(m_tempValue);
@@ -59,11 +81,49 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
     m_tempSeries->attachAxis(m_axisY);
     m_humSeries->attachAxis(m_axisX);
     m_humSeries->attachAxis(m_axisY);
-    m_chart->setTitle("环境历史曲线（近60分钟）");
+    m_chart->setTitle("设备环境历史曲线（近60分钟）");
     m_chart->legend()->setAlignment(Qt::AlignTop);
 
     m_chartView = new QChartView(m_chart, this);
     m_chartView->setRenderHint(QPainter::Antialiasing);
+
+    // 真实天气（Open-Meteo）
+    m_weather = new WeatherService(this);
+    connect(m_weather, &WeatherService::weatherUpdated, this, &EnvironmentPage::onWeatherUpdated);
+    connect(m_weather, &WeatherService::weatherError, this, &EnvironmentPage::onWeatherError);
+
+    QGroupBox *wxBox = new QGroupBox("真实天气（Open-Meteo · 广东省）", this);
+    QVBoxLayout *wxLay = new QVBoxLayout(wxBox);
+    QHBoxLayout *wxTop = new QHBoxLayout;
+    m_wxDesc = new QLabel("--", wxBox);
+    m_wxDesc->setStyleSheet("font-weight:bold; font-size:14px;");
+    m_wxTemp = new QLabel("-- °C", wxBox);
+    m_wxTemp->setStyleSheet("font-size:22px; font-weight:bold; color:#1976d2;");
+    m_wxHum = new QLabel("湿度 --%", wxBox);
+    m_wxWind = new QLabel("风速 -- km/h", wxBox);
+    QPushButton *wxRefresh = new QPushButton("刷新", wxBox);
+    connect(wxRefresh, &QPushButton::clicked, this, [this]() { m_weather->fetchWeather(); });
+    wxTop->addWidget(m_wxDesc);
+    wxTop->addStretch();
+    wxTop->addWidget(m_wxTemp);
+    wxTop->addWidget(m_wxHum);
+    wxTop->addWidget(m_wxWind);
+    wxTop->addWidget(wxRefresh);
+    wxLay->addLayout(wxTop);
+
+    m_wxStatus = new QLabel("正在获取天气...", wxBox);
+    m_wxStatus->setStyleSheet("color:#888888;");
+    wxLay->addWidget(m_wxStatus);
+
+    m_forecastTable = new QTableWidget(0, 4, wxBox);
+    m_forecastTable->setHorizontalHeaderLabels({"日期", "天气", "最低(°C)", "最高(°C)"});
+    m_forecastTable->horizontalHeader()->setStretchLastSection(true);
+    m_forecastTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_forecastTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_forecastTable->verticalHeader()->setVisible(false);
+    m_forecastTable->setMaximumHeight(170);
+    m_forecastTable->setAlternatingRowColors(true);
+    wxLay->addWidget(m_forecastTable);
 
     // 阈值配置
     QGroupBox *thBox = new QGroupBox("阈值配置", this);
@@ -74,8 +134,6 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
     m_humLow   = new QDoubleSpinBox(thBox); m_humLow->setRange(0, 100);    m_humLow->setValue(30);
     m_foodLow  = new QDoubleSpinBox(thBox); m_foodLow->setRange(0, 100);   m_foodLow->setValue(20);
     m_waterLow = new QDoubleSpinBox(thBox); m_waterLow->setRange(0, 100);  m_waterLow->setValue(20);
-    for (QDoubleSpinBox *s : {m_tempHigh, m_tempLow, m_humHigh, m_humLow, m_foodLow, m_waterLow})
-        s->setSuffix("");
     thForm->addRow("温度上限(°C)", m_tempHigh);
     thForm->addRow("温度下限(°C)", m_tempLow);
     thForm->addRow("湿度上限(%)", m_humHigh);
@@ -116,7 +174,7 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
     alarmLay->addLayout(alarmBtns);
     alarmLay->addWidget(m_alarmView);
 
-    // 组装：左侧曲线，右侧阈值+告警
+    // 组装：左侧（设备环境 + 曲线），右侧（真实天气 + 阈值 + 告警）
     QWidget *left = new QWidget(this);
     QVBoxLayout *leftLay = new QVBoxLayout(left);
     leftLay->addWidget(liveBox);
@@ -124,12 +182,16 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
 
     QWidget *right = new QWidget(this);
     QVBoxLayout *rightLay = new QVBoxLayout(right);
+    rightLay->addWidget(wxBox);
     rightLay->addWidget(thBox);
     rightLay->addWidget(alarmBox, 1);
 
     QHBoxLayout *lay = new QHBoxLayout(this);
     lay->addWidget(left, 3);
     lay->addWidget(right, 2);
+
+    // 启动时获取一次真实天气
+    m_weather->fetchWeather();
 }
 
 void EnvironmentPage::loadHistory()
@@ -145,11 +207,7 @@ void EnvironmentPage::loadHistory()
         m_tempSeries->append(ts.toMSecsSinceEpoch(), r.value("temperature").toDouble());
         m_humSeries->append(ts.toMSecsSinceEpoch(), r.value("humidity").toDouble());
     }
-    if (!rows.isEmpty()) {
-        m_axisX->setRange(now.addSecs(-3600), now);
-    } else {
-        m_axisX->setRange(now.addSecs(-3600), now);
-    }
+    m_axisX->setRange(now.addSecs(-3600), now);
 }
 
 void EnvironmentPage::onTelemetry(const QJsonObject &obj)
@@ -194,7 +252,6 @@ QJsonObject EnvironmentPage::currentThresholds() const
 void EnvironmentPage::applyThreshold()
 {
     QJsonObject p = currentThresholds();
-    // 持久化到本地配置
     m_db->setConfigValue("temp_high", QString::number(p.value("temp_high").toDouble()));
     m_db->setConfigValue("temp_low", QString::number(p.value("temp_low").toDouble()));
     m_db->setConfigValue("hum_high", QString::number(p.value("hum_high").toDouble()));
@@ -203,4 +260,44 @@ void EnvironmentPage::applyThreshold()
     m_db->setConfigValue("water_low", QString::number(p.value("water_low").toDouble()));
     emit thresholdApplied(p);
     QMessageBox::information(this, "提示", "阈值已保存，并已下发至设备。");
+}
+
+void EnvironmentPage::onWeatherUpdated(const QJsonObject &data)
+{
+    QJsonObject cur = data.value("current").toObject();
+    double temp = cur.value("temperature_2m").toDouble();
+    double hum = cur.value("relative_humidity_2m").toDouble();
+    double wind = cur.value("wind_speed_10m").toDouble();
+    int wcode = cur.value("weather_code").toInt();
+
+    m_wxTemp->setText(QString::number(temp, 'f', 1) + " °C");
+    m_wxHum->setText("湿度 " + QString::number(hum, 'f', 0) + "%");
+    m_wxWind->setText("风速 " + QString::number(wind, 'f', 1) + " km/h");
+    m_wxDesc->setText(wmoDesc(wcode));
+    m_wxStatus->setText("更新时间: " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
+
+    QJsonObject daily = data.value("daily").toObject();
+    QJsonArray times = daily.value("time").toArray();
+    QJsonArray tmax = daily.value("temperature_2m_max").toArray();
+    QJsonArray tmin = daily.value("temperature_2m_min").toArray();
+    QJsonArray codes = daily.value("weather_code").toArray();
+    m_forecastTable->setRowCount(times.size());
+    for (int i = 0; i < times.size(); ++i) {
+        QDate d = QDate::fromString(times.at(i).toString(), "yyyy-MM-dd");
+        QString label = d.isValid() ? d.toString("MM-dd") : times.at(i).toString();
+        auto setCell = [this](int row, int col, const QString &s) {
+            QTableWidgetItem *it = new QTableWidgetItem(s);
+            it->setTextAlignment(Qt::AlignCenter);
+            m_forecastTable->setItem(row, col, it);
+        };
+        setCell(i, 0, label);
+        setCell(i, 1, wmoDesc(codes.at(i).toInt()));
+        setCell(i, 2, QString::number(tmin.at(i).toDouble(), 'f', 1));
+        setCell(i, 3, QString::number(tmax.at(i).toDouble(), 'f', 1));
+    }
+}
+
+void EnvironmentPage::onWeatherError(const QString &msg)
+{
+    m_wxStatus->setText("获取失败: " + msg + "（请检查网络连接）");
 }
