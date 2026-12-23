@@ -1,0 +1,31 @@
+# 构建产物
+build-*/
+release/
+debug/
+screenshots/
+
+# 对象与可执行文件
+*.o
+*.obj
+*.exe
+*.dll
+*.a
+*.so
+*.dylib
+
+# 数据库与日志
+*.db
+*.log
+simulator.log
+sim_stdout.log
+sim_stderr.log
+app_run.log
+
+# qmake 生成
+Makefile
+Makefile.*
+.qmake.stash
+*.user
+.ui
+moc_*.cpp
+qrc_*.cpp
