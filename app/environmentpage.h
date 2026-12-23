@@ -7,11 +7,9 @@
 
 class DatabaseManager;
 class TableModel;
-class WeatherService;
 class QLabel;
 class QTableView;
 class QDoubleSpinBox;
-class QTableWidget;
 
 namespace QtCharts {
 class QChart;
@@ -21,7 +19,7 @@ class QDateTimeAxis;
 class QValueAxis;
 }
 
-// 环境监测页：设备实时温湿度、历史曲线（Qt Charts）、真实天气（Open-Meteo）、阈值配置、告警列表
+// 环境监测页：实时温湿度、历史曲线（Qt Charts）、阈值配置、告警列表
 class EnvironmentPage : public QWidget
 {
     Q_OBJECT
@@ -35,10 +33,6 @@ public:
 
 signals:
     void thresholdApplied(const QJsonObject &params);
-
-private slots:
-    void onWeatherUpdated(const QJsonObject &data);
-    void onWeatherError(const QString &msg);
 
 private:
     void applyThreshold();
@@ -63,14 +57,6 @@ private:
 
     TableModel *m_alarmModel;
     QTableView *m_alarmView;
-
-    WeatherService *m_weather;
-    QLabel *m_wxDesc;
-    QLabel *m_wxTemp;
-    QLabel *m_wxHum;
-    QLabel *m_wxWind;
-    QLabel *m_wxStatus;
-    QTableWidget *m_forecastTable;
 };
 
 #endif // ENVIRONMENTPAGE_H

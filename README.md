@@ -13,7 +13,7 @@
 | 首页看板 | 设备在线状态、实时温度/湿度/余粮/水位指标、一键投喂、最近事件 |
 | 宠物档案 | 宠物增删改查（Model/View + QTableView） |
 | 喂食控制 | 喂食计划管理、手动投喂命令下发、设备余量、投喂记录状态流转 |
-| 环境监测 | 实时温湿度、近 60 分钟历史曲线（Qt Charts）、阈值配置、告警列表、真实天气接入 |
+| 环境监测 | 实时温湿度、近 60 分钟历史曲线（Qt Charts）、阈值配置、告警列表 |
 | 通信日志 | 监听启停、消息收发日志、关键字过滤（ProxyModel） |
 
 核心功能（≥3 项）：① 宠物档案管理；② 喂食计划与远程投喂控制（命令下发→应答→投喂完成）；
@@ -22,24 +22,10 @@
 ## 使用的 Qt 技术模块（≥3 类）
 
 1. **界面与数据展示**：Qt Widgets + Model/View（自定义 `TableModel : QAbstractTableModel` + `QTableView`）
-2. **网络通信**：`QTcpServer` / `QTcpSocket`（换行分隔 JSON 协议）+ `QNetworkAccessManager`（HTTP 真实天气）
+2. **网络通信**：`QTcpServer` / `QTcpSocket`（换行分隔 JSON 协议）
 3. **数据持久化**：Qt SQL / SQLite（pets、feeding_plans、feeding_records、env_history、events、config）
 4. **数据可视化**：Qt Charts（`QLineSeries` + `QDateTimeAxis` + `QValueAxis`）
 5. **异步与并发**：事件循环 + 信号与槽 + `QTimer`（网络收发不阻塞 UI；模拟器为独立进程）
-
-## 真实天气接入
-
-环境监测页额外接入了 **真实天气数据**（位置：广东省，坐标 22.94°N / 113.87°E）：
-
-- 使用 `QNetworkAccessManager` 通过 HTTPS 请求 **Open-Meteo 免费接口**（无需 API Key），
-  解析 JSON 后展示实时温度、湿度、风速、天气状况与 5 日预报（`WeatherService`）。
-- 用户最初提供的 MSN 天气网址（www.msn.cn）为客户端渲染页面，其底层接口
-  `api.msn.com/weather/overview` 需要 MSN 内部 apikey（实测返回 401），无法稳定接入，
-  故采用同一定位的免费无密钥接口 Open-Meteo 作为真实数据源。
-
-> 注意：Qt 5.12 的 HTTPS 请求依赖 OpenSSL 1.1.x 运行库
-> （`libssl-1_1-x64.dll`、`libcrypto-1_1-x64.dll`）。Release 包已内置这两个 DLL；
-> 自行重新部署时需确保它们与可执行文件在同一目录（可从 Qt Creator 的 `Tools\QtCreator\bin` 获取）。
 
 ## 目录结构
 
