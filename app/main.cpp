@@ -61,6 +61,9 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
 
 int main(int argc, char *argv[])
 {
+    // 对话框不显示 Windows 风格的"?"上下文帮助按钮（项目无帮助主题，点击无意义）
+    QCoreApplication::setAttribute(Qt::AA_DisableWindowContextHelpButton);
+
     QApplication a(argc, argv);
     a.setApplicationName("PetFeederApp");
     a.setOrganizationName("DGUT");

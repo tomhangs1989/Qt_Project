@@ -67,6 +67,7 @@ void PetsPage::addPet()
 {
     QDialog dlg(this);
     dlg.setWindowTitle("添加宠物");
+    dlg.setMinimumWidth(360);
     QFormLayout *form = new QFormLayout(&dlg);
     QLineEdit *name = new QLineEdit(&dlg);
     QLineEdit *species = new QLineEdit(&dlg);
@@ -105,6 +106,7 @@ void PetsPage::editPet()
 
     QDialog dlg(this);
     dlg.setWindowTitle("编辑宠物");
+    dlg.setMinimumWidth(360);
     QFormLayout *form = new QFormLayout(&dlg);
     QLineEdit *name = new QLineEdit(row.value("name").toString(), &dlg);
     QLineEdit *species = new QLineEdit(row.value("species").toString(), &dlg);

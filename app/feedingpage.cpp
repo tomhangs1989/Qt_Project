@@ -162,6 +162,7 @@ void FeedingPage::addPlan()
 {
     QDialog dlg(this);
     dlg.setWindowTitle("新增喂食计划");
+    dlg.setMinimumWidth(360);
     QFormLayout *form = new QFormLayout(&dlg);
     QComboBox *pet = new QComboBox(&dlg);
     const QList<QJsonObject> pets = m_db->petNames();
