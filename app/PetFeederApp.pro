@@ -14,7 +14,6 @@ SOURCES += \
     devicelink.cpp \
     databasemanager.cpp \
     petmodels.cpp \
-    weatherservice.cpp \
     dashboardpage.cpp \
     petspage.cpp \
     feedingpage.cpp \
@@ -26,7 +25,6 @@ HEADERS += \
     devicelink.h \
     databasemanager.h \
     petmodels.h \
-    weatherservice.h \
     dashboardpage.h \
     petspage.h \
     feedingpage.h \
