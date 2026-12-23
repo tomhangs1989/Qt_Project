@@ -1,0 +1,62 @@
+#ifndef MAINWINDOW_H
+#define MAINWINDOW_H
+
+#include <QMainWindow>
+#include <QJsonObject>
+#include <QHash>
+
+class QListWidget;
+class QStackedWidget;
+class DatabaseManager;
+class DeviceLink;
+class DashboardPage;
+class PetsPage;
+class FeedingPage;
+class EnvironmentPage;
+class LogPage;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+    void captureAll(const QString &dir);
+    void manualFeed(int petId, const QString &petName, int amount, bool silent = false);
+
+private slots:
+    void onTelemetry(const QJsonObject &obj);
+    void onHeartbeat(const QJsonObject &obj);
+    void onEvent(const QJsonObject &obj);
+    void onResponse(const QJsonObject &obj);
+    void onDeviceConnected(const QString &deviceId, const QString &addr);
+    void onDeviceDisconnected(const QString &deviceId);
+    void onDeviceOffline(const QString &deviceId);
+    void onCommandTimeout(int seq, const QString &command);
+
+private:
+    void setupUi();
+    void checkThresholds(const QJsonObject &payload);
+    void updateStatistics();
+    void addDashboardEvent(const QString &level, const QString &message);
+
+    DatabaseManager *m_db;
+    DeviceLink *m_link;
+    QListWidget *m_nav;
+    QStackedWidget *m_stack;
+
+    DashboardPage *m_dashboard;
+    PetsPage *m_pets;
+    FeedingPage *m_feeding;
+    EnvironmentPage *m_env;
+    LogPage *m_log;
+
+    QJsonObject m_thresholds;
+    bool m_tempHighActive = false;
+    bool m_tempLowActive = false;
+    bool m_foodLowActive = false;
+    bool m_waterLowActive = false;
+    int m_lastFeedRecordId = -1;
+};
+
+#endif // MAINWINDOW_H
