@@ -15,6 +15,11 @@ void TableModel::setRows(const QList<QJsonObject> &rows)
     endResetModel();
 }
 
+void TableModel::setFormatter(const QString &key, const Formatter &fn)
+{
+    m_formatters.insert(key, fn);
+}
+
 QJsonObject TableModel::rowAt(int row) const
 {
     if (row < 0 || row >= m_rows.size())
@@ -49,7 +54,10 @@ QVariant TableModel::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole) {
         const QString key = m_keys.value(index.column());
         const QJsonObject row = m_rows.at(index.row());
-        QJsonValue v = row.value(key);
+        const QJsonValue v = row.value(key);
+        const auto it = m_formatters.find(key);
+        if (it != m_formatters.end())
+            return it.value()(v);
         if (v.isDouble())
             return v.toDouble();
         return v.toVariant();

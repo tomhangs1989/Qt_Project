@@ -20,13 +20,23 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QJsonObject>
+#include <QDateTime>
 
 FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent), m_db(db)
 {
     m_planModel = new TableModel({"ID", "宠物", "时间", "份量(g)", "状态"},
                                  {"id", "pet_name", "time", "amount", "enabled"}, this);
+    // 计划状态显示为文字而非 0/1
+    m_planModel->setFormatter("enabled", [](const QJsonValue &v) {
+        return v.toInt() == 1 ? QStringLiteral("已启用") : QStringLiteral("已停用");
+    });
     m_recordModel = new TableModel({"ID", "宠物", "份量(g)", "来源", "状态", "时间"},
                                    {"id", "pet_name", "amount", "source", "status", "time"}, this);
+    // 时间列显示短格式，避免截断
+    m_recordModel->setFormatter("time", [](const QJsonValue &v) {
+        const QDateTime dt = QDateTime::fromString(v.toString(), "yyyy-MM-dd HH:mm:ss");
+        return dt.isValid() ? dt.toString("MM-dd HH:mm") : v.toString();
+    });
 
     // 左侧：喂食计划
     m_planView = new QTableView(this);
@@ -34,9 +44,10 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     m_planView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_planView->setSelectionMode(QAbstractItemView::SingleSelection);
     m_planView->setAlternatingRowColors(true);
-    m_planView->horizontalHeader()->setStretchLastSection(true);
+    m_planView->horizontalHeader()->setStretchLastSection(false);
     m_planView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_planView->verticalHeader()->setVisible(false);
+    m_planView->verticalHeader()->setDefaultSectionSize(32);
 
     QPushButton *addPlanBtn = new QPushButton("新增计划", this);
     QPushButton *toggleBtn = new QPushButton("启用/停用", this);
@@ -64,8 +75,9 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     m_amountSpin->setValue(30);
     m_amountSpin->setSuffix(" g");
     QPushButton *feedBtn = new QPushButton("立即投喂", feedBox);
-    feedBtn->setStyleSheet("QPushButton { background:#ef6c00; color:white; font-weight:bold;"
-                           " border-radius:4px; padding:6px 20px; }");
+    feedBtn->setStyleSheet("QPushButton { background:#EF6C00; color:white; font-weight:bold;"
+                           " font-size:15px; border-radius:8px; padding:10px 20px; }"
+                           "QPushButton:hover { background:#F57C00; }");
     connect(feedBtn, &QPushButton::clicked, this, [this]() {
         int petId = m_petCombo->currentData().toInt();
         QString petName = m_petCombo->currentText();
@@ -78,7 +90,9 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     QGroupBox *levelBox = new QGroupBox("设备余量", this);
     QFormLayout *levelForm = new QFormLayout(levelBox);
     m_foodValue = new QLabel("-- %", levelBox);
+    m_foodValue->setStyleSheet("font-size:17px; font-weight:bold; color:#2E7D32;");
     m_waterValue = new QLabel("-- %", levelBox);
+    m_waterValue->setStyleSheet("font-size:17px; font-weight:bold; color:#1565C0;");
     m_foodBar = new QProgressBar(levelBox); m_foodBar->setRange(0, 100);
     m_waterBar = new QProgressBar(levelBox); m_waterBar->setRange(0, 100);
     levelForm->addRow("余粮", m_foodValue);
@@ -90,9 +104,14 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     m_recordView->setModel(m_recordModel);
     m_recordView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_recordView->setAlternatingRowColors(true);
-    m_recordView->horizontalHeader()->setStretchLastSection(true);
+    // 时间列按内容自适应宽度，其余列拉伸，避免时间显示不全
+    m_recordView->horizontalHeader()->setStretchLastSection(false);
     m_recordView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_recordView->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    m_recordView->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    m_recordView->setColumnHidden(0, true); // 隐藏次要的 ID 列
     m_recordView->verticalHeader()->setVisible(false);
+    m_recordView->verticalHeader()->setDefaultSectionSize(32);
     QGroupBox *recordBox = new QGroupBox("投喂记录", this);
     QVBoxLayout *recordLay = new QVBoxLayout(recordBox);
     recordLay->addWidget(m_recordView);
