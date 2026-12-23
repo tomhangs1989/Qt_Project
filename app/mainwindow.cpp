@@ -76,12 +76,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             return;
         }
         for (const QJsonObject &pet : pets)
-            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, true);
+            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, "自动", true);
         addDashboardEvent("info", QString("一键投喂：已为 %1 只宠物各下发 30g 投喂命令").arg(pets.size()));
     });
     connect(m_feeding, &FeedingPage::feedRequested, this,
             [this](int petId, const QString &petName, int amount) {
-                manualFeed(petId, petName, amount);
+                manualFeed(petId, petName, amount, "手动");
             });
     connect(m_pets, &PetsPage::petsChanged, this, [this]() {
         m_feeding->refresh();
@@ -107,6 +107,44 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     if (m_link->startListen())
         m_log->setListeningState(true, "监听中 127.0.0.1:8899");
     statusBar()->showMessage("监听中 127.0.0.1:8899");
+
+    // 喂食计划调度：每 20s 轮询一次，计划时间(HH:mm)到点自动投喂
+    m_planTimer = new QTimer(this);
+    connect(m_planTimer, &QTimer::timeout, this, &MainWindow::checkFeedingPlans);
+    m_planTimer->start(20000);
+}
+
+void MainWindow::checkFeedingPlans()
+{
+    // 设备离线时跳过本轮，待重连后的轮询中（同一分钟内）再触发
+    if (!m_link->isDeviceConnected())
+        return;
+
+    const QDateTime now = QDateTime::currentDateTime();
+    const QString hhmm = now.toString("HH:mm");
+    const QString dayKey = now.toString("yyyy-MM-dd");
+
+    for (const QJsonObject &pl : m_db->plans()) {
+        if (pl.value("enabled").toInt() != 1)
+            continue;
+        if (pl.value("time").toString() != hhmm)
+            continue;
+        const int planId = pl.value("id").toInt();
+        const QString fireKey = dayKey + "|" + hhmm + "|" + QString::number(planId);
+        if (m_firedPlanKeys.contains(fireKey))
+            continue;
+        m_firedPlanKeys.insert(fireKey);
+
+        const int petId = pl.value("pet_id").toInt();
+        const QString petName = pl.value("pet_name").toString();
+        const int amount = pl.value("amount").toInt(30);
+        manualFeed(petId, petName, amount, "自动", true);
+        addDashboardEvent("info", QString("定时投喂：%1 %2g（计划 %3）")
+                          .arg(petName).arg(amount).arg(hhmm));
+    }
+    // 去重键数量兜底，避免长期运行无限增长
+    while (m_firedPlanKeys.size() > 500)
+        m_firedPlanKeys.erase(m_firedPlanKeys.begin());
 }
 
 void MainWindow::setupUi()
@@ -237,14 +275,15 @@ void MainWindow::onCommandTimeout(int seq, const QString &command)
     addDashboardEvent("error", "命令「" + command + "」应答超时");
 }
 
-void MainWindow::manualFeed(int petId, const QString &petName, int amount, bool silent)
+void MainWindow::manualFeed(int petId, const QString &petName, int amount,
+                            const QString &source, bool silent)
 {
     if (!m_link->isDeviceConnected()) {
         if (!silent)
             QMessageBox::warning(this, "提示", "喂食器设备未连接，无法下发投喂命令。\n请先启动设备模拟器。");
         return;
     }
-    const int recordId = m_db->addFeedingRecord(petId, petName, amount, "手动", "已发送");
+    const int recordId = m_db->addFeedingRecord(petId, petName, amount, source, "已发送");
     QJsonObject params;
     params.insert("amount", amount);
     const int seq = m_link->sendCommand("feed", params);
@@ -330,10 +369,18 @@ void MainWindow::captureAll(const QString &dir)
     if (m_link->isDeviceConnected()) {
         const QList<QJsonObject> pets = m_db->pets();
         for (const QJsonObject &pet : pets)
-            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, true);
+            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, "自动", true);
+    }
+    // 定时投喂调度验证：注入一条当前时刻的计划并触发一次调度检查
+    const QList<QJsonObject> pets2 = m_db->pets();
+    if (m_link->isDeviceConnected() && !pets2.isEmpty()) {
+        m_db->addPlan(pets2.first().value("id").toInt(),
+                      QTime::currentTime().toString("HH:mm"), 30);
+        m_feeding->refreshPlans();
+        checkFeedingPlans();
     }
     // 多份粮食按队列依次投喂（每份约 3s），等待足够时间保证记录全部流转为"已完成"
-    QTimer::singleShot(8000, this, [this, dir]() {
+    QTimer::singleShot(11000, this, [this, dir]() {
         const QStringList names = {"dashboard", "pets", "feeding", "environment", "log"};
         for (int i = 0; i < m_nav->count(); ++i) {
             m_nav->setCurrentRow(i);

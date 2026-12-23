@@ -4,9 +4,11 @@
 #include <QMainWindow>
 #include <QJsonObject>
 #include <QHash>
+#include <QSet>
 
 class QListWidget;
 class QStackedWidget;
+class QTimer;
 class DatabaseManager;
 class DeviceLink;
 class DashboardPage;
@@ -22,7 +24,8 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
     void captureAll(const QString &dir);
-    void manualFeed(int petId, const QString &petName, int amount, bool silent = false);
+    void manualFeed(int petId, const QString &petName, int amount,
+                    const QString &source = "手动", bool silent = false);
 
 private slots:
     void onTelemetry(const QJsonObject &obj);
@@ -34,6 +37,9 @@ private slots:
     void onDeviceOffline(const QString &deviceId);
     void onCommandTimeout(int seq, const QString &command);
 
+private slots:
+    void checkFeedingPlans();
+
 private:
     void setupUi();
     void checkThresholds(const QJsonObject &payload);
@@ -44,6 +50,7 @@ private:
     DeviceLink *m_link;
     QListWidget *m_nav;
     QStackedWidget *m_stack;
+    QTimer *m_planTimer = nullptr;
 
     DashboardPage *m_dashboard;
     PetsPage *m_pets;
@@ -58,6 +65,8 @@ private:
     bool m_waterLowActive = false;
     // 命令序号 → 投喂记录ID 的映射，用于将应答/完成事件精确回写到对应记录
     QHash<int, int> m_seqToRecord;
+    // 已触发的喂食计划去重键（日期|时刻|计划ID），避免同一分钟重复下发
+    QSet<QString> m_firedPlanKeys;
 };
 
 #endif // MAINWINDOW_H
