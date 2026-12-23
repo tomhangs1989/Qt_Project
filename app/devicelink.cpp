@@ -166,11 +166,11 @@ void DeviceLink::dispatchMessage(const QJsonObject &obj)
     }
 }
 
-bool DeviceLink::sendCommand(const QString &command, const QJsonObject &params)
+int DeviceLink::sendCommand(const QString &command, const QJsonObject &params)
 {
     if (!isDeviceConnected())
-        return false;
-    int seq = ++m_seq;
+        return -1;
+    const int seq = ++m_seq;
     QJsonObject obj;
     obj.insert("device_id", m_deviceId.isEmpty() ? "feeder-001" : m_deviceId);
     obj.insert("command", command);
@@ -179,7 +179,7 @@ bool DeviceLink::sendCommand(const QString &command, const QJsonObject &params)
     sendJson(obj);
     m_pending.insert(seq, command);
     m_pendingSent.insert(seq, QDateTime::currentDateTime());
-    return true;
+    return seq;
 }
 
 void DeviceLink::sendJson(const QJsonObject &obj)

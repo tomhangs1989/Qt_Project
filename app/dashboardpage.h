@@ -23,7 +23,7 @@ public:
     void setStatistics(int petCount, int todayFeedCount, int alarmCount);
 
 signals:
-    void quickFeed(int amount);
+    void quickFeedAll();
 
 private:
     QLabel *m_connDot = nullptr;
