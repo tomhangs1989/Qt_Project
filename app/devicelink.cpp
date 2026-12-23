@@ -86,7 +86,7 @@ void DeviceLink::onNewConnection()
     m_buffer.clear();
     m_deviceId.clear();
     m_lastHeartbeat = QDateTime::currentDateTime();
-    emit deviceConnected(m_deviceId, m_peerAddress);
+    // 设备标识需等待首条消息才能确定，此处仅记录系统日志
     emit rawMessage("SYS", QString("设备接入: %1").arg(m_peerAddress));
 }
 
