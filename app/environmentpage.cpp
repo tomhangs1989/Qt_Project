@@ -25,9 +25,9 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
 {
     // 实时值
     m_tempValue = new QLabel("-- °C", this);
-    m_tempValue->setStyleSheet("font-size:24px; font-weight:bold; color:#1976d2;");
+    m_tempValue->setStyleSheet("font-size:28px; font-weight:bold; color:#E67E22;");
     m_humValue = new QLabel("-- %", this);
-    m_humValue->setStyleSheet("font-size:24px; font-weight:bold; color:#00838f;");
+    m_humValue->setStyleSheet("font-size:28px; font-weight:bold; color:#00897B;");
 
     QGroupBox *liveBox = new QGroupBox("当前环境", this);
     QHBoxLayout *liveLay = new QHBoxLayout(liveBox);
@@ -87,13 +87,27 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
     // 告警列表
     m_alarmModel = new TableModel({"ID", "时间", "级别", "类型", "内容"},
                                   {"id", "ts", "level", "type", "message"}, this);
+    m_alarmModel->setFormatter("ts", [](const QJsonValue &v) {
+        const QDateTime dt = QDateTime::fromString(v.toString(), "yyyy-MM-dd HH:mm:ss");
+        return dt.isValid() ? dt.toString("MM-dd HH:mm") : v.toString();
+    });
+    m_alarmModel->setFormatter("level", [](const QJsonValue &v) {
+        const QString s = v.toString();
+        if (s == "warn") return QStringLiteral("警告");
+        if (s == "error") return QStringLiteral("严重");
+        return QStringLiteral("提示");
+    });
     m_alarmView = new QTableView(this);
     m_alarmView->setModel(m_alarmModel);
     m_alarmView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_alarmView->setAlternatingRowColors(true);
-    m_alarmView->horizontalHeader()->setStretchLastSection(true);
+    m_alarmView->horizontalHeader()->setStretchLastSection(false);
     m_alarmView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_alarmView->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_alarmView->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_alarmView->setColumnHidden(0, true); // 隐藏 ID 列
     m_alarmView->verticalHeader()->setVisible(false);
+    m_alarmView->verticalHeader()->setDefaultSectionSize(32);
     QPushButton *refreshAlarmBtn = new QPushButton("刷新告警", this);
     connect(refreshAlarmBtn, &QPushButton::clicked, this, &EnvironmentPage::refreshAlarms);
     QPushButton *confirmAlarmBtn = new QPushButton("确认告警", this);
