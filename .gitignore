@@ -26,6 +26,13 @@ Makefile
 Makefile.*
 .qmake.stash
 *.user
+*.autosave
 .ui
 moc_*.cpp
 qrc_*.cpp
+
+# IDE / 工具
+.vscode/
+.idea/
+*.pro.user.*
+.DS_Store
