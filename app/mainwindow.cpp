@@ -19,6 +19,42 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QJsonObject>
+#include <QPainter>
+#include <QPaintEvent>
+
+// 侧边栏顶部标识：手绘爪印 + 应用名（宠物主题）
+class PawHeader : public QWidget
+{
+public:
+    explicit PawHeader(QWidget *parent = nullptr) : QWidget(parent) { setFixedHeight(88); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(rect(), QColor(0x5D, 0x40, 0x37));
+
+        const int cx = width() / 2;
+        const QColor pawColor(0xF2, 0x9B, 0x4E);
+        p.setPen(Qt::NoPen);
+        p.setBrush(pawColor);
+        p.drawEllipse(QPoint(cx, 44), 22, 15);            // 掌垫
+        const QPoint toes[4] = {                           // 四个脚趾
+            QPoint(cx - 26, 24), QPoint(cx - 9, 15),
+            QPoint(cx + 9, 15),  QPoint(cx + 26, 24)
+        };
+        for (const QPoint &c : toes)
+            p.drawEllipse(c, 7, 8);
+
+        QFont f(QStringLiteral("Microsoft YaHei UI"), 14);
+        f.setBold(true);
+        p.setFont(f);
+        p.setPen(QColor(0xFF, 0xF8, 0xF0));
+        p.drawText(QRect(0, 62, width(), 22), Qt::AlignCenter, QStringLiteral("宠物喂养管家"));
+    }
+};
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
@@ -110,12 +146,20 @@ void MainWindow::setupUi()
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(0);
 
-    m_nav = new QListWidget(central);
-    m_nav->setFixedWidth(180);
-    m_nav->setStyleSheet("QListWidget { background:#2b3a4a; color:#e8eef4; border:none;"
-                         " font-size:15px; outline:none; }"
-                         "QListWidget::item { padding:14px 18px; border-bottom:1px solid #3a4a5a; }"
-                         "QListWidget::item:selected { background:#ef6c00; color:white; }");
+    // 左侧：爪印标识 + 导航（宠物主题棕色系）
+    QWidget *side = new QWidget(central);
+    side->setFixedWidth(192);
+    QVBoxLayout *sideLay = new QVBoxLayout(side);
+    sideLay->setContentsMargins(0, 0, 0, 0);
+    sideLay->setSpacing(0);
+    sideLay->addWidget(new PawHeader(side));
+
+    m_nav = new QListWidget(side);
+    m_nav->setStyleSheet("QListWidget { background:#5D4037; color:#FFF8F0; border:none;"
+                         " font-size:16px; outline:none; }"
+                         "QListWidget::item { padding:16px 20px; border-bottom:1px solid #6D4C41; }"
+                         "QListWidget::item:hover { background:#6D4C41; }"
+                         "QListWidget::item:selected { background:#E67E22; color:#FFFFFF; }");
     m_nav->addItems({"首页看板", "宠物档案", "喂食控制", "环境监测", "通信日志"});
 
     m_stack = new QStackedWidget(central);
@@ -132,7 +176,7 @@ void MainWindow::setupUi()
 
     connect(m_nav, &QListWidget::currentRowChanged, m_stack, &QStackedWidget::setCurrentIndex);
 
-    lay->addWidget(m_nav);
+    lay->addWidget(side);
     lay->addWidget(m_stack, 1);
     setCentralWidget(central);
     m_nav->setCurrentRow(0);
