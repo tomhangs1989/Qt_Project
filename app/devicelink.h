@@ -26,7 +26,8 @@ public:
     QJsonObject currentTelemetry() const { return m_lastTelemetry; }
     QDateTime lastHeartbeat() const { return m_lastHeartbeat; }
 
-    bool sendCommand(const QString &command, const QJsonObject &params);
+    // 下发控制命令；成功返回命令序号 seq（用于与应答/完成事件配对），未连接返回 -1
+    int sendCommand(const QString &command, const QJsonObject &params);
     int pendingCommandCount() const { return m_pending.size(); }
 
 signals:

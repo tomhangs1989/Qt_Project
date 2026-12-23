@@ -116,13 +116,13 @@ DashboardPage::DashboardPage(QWidget *parent) : QWidget(parent)
     QFrame *actionFrame = new QFrame(this);
     QHBoxLayout *actionLay = new QHBoxLayout(actionFrame);
     actionLay->setContentsMargins(0, 0, 0, 0);
-    QPushButton *feedBtn = new QPushButton("一键投喂 30g", actionFrame);
+    QPushButton *feedBtn = new QPushButton("一键投喂全部", actionFrame);
     feedBtn->setMinimumHeight(46);
     feedBtn->setStyleSheet("QPushButton { background:#EF6C00; color:white; font-weight:bold;"
                            " font-size:16px; border-radius:10px; padding:0 28px; }"
                            "QPushButton:hover { background:#F57C00; }"
                            "QPushButton:pressed { background:#E65100; }");
-    connect(feedBtn, &QPushButton::clicked, this, [this]() { emit quickFeed(30); });
+    connect(feedBtn, &QPushButton::clicked, this, &DashboardPage::quickFeedAll);
     m_statLabel = new QLabel("宠物 0 只 · 今日投喂 0 次 · 告警 0 条", actionFrame);
     m_statLabel->setStyleSheet("color:#8D6E63; font-size:15px;");
     actionLay->addWidget(feedBtn);

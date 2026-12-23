@@ -15,6 +15,8 @@
 #include <QDir>
 #include <cstdio>
 #include <cstdarg>
+#include <QVector>
+#include <QPair>
 
 class FeederSimulator : public QObject
 {
@@ -144,21 +146,22 @@ private slots:
 
     void completeFeeding()
     {
-        m_feeding = false;
         // 容量按 300g 计，amount(g) 对应 amount/3.0 个百分点
         m_foodLevel = qBound(0.0, m_foodLevel - m_pendingFeedAmount / 3.0, 100.0);
 
         QJsonObject p;
         p.insert("event", "feed_completed");
         p.insert("amount", m_pendingFeedAmount);
+        p.insert("cmd_seq", m_pendingFeedSeq); // 回带命令序号，便于 Qt 端配对记录
         p.insert("food_level", qRound(m_foodLevel * 10.0) / 10.0);
         p.insert("result", "ok");
         QJsonObject ev = envelope("event");
         ev.insert("payload", p);
         sendJson(ev);
 
-        // 投喂完成后补发一次遥测，同步余粮
+        // 投喂完成后补发一次遥测，同步余粮；队列中还有任务则继续下一份
         sendTelemetry();
+        startNextFeed();
     }
 
     void dispatchCommand(const QJsonObject &obj)
@@ -169,7 +172,7 @@ private slots:
 
         if (cmd == "feed") {
             double amount = params.value("amount").toDouble(30.0);
-            startFeeding(amount, seq);
+            enqueueFeed(amount, seq);
         } else if (cmd == "set_threshold") {
             m_thresholds = params;
             sendResponse(cmd, seq, true, "阈值已更新");
@@ -183,12 +186,29 @@ private slots:
         }
     }
 
-    void startFeeding(double amount, int seq)
+    // 投喂请求加入队列；空闲则立即开始，忙碌则等待当前投喂完成后依次执行
+    void enqueueFeed(double amount, int seq)
     {
+        const bool wasIdle = !m_feeding;
+        m_feedQueue.append(qMakePair(amount, seq));
+        sendResponse("feed", seq, true,
+                     wasIdle ? QString("投喂指令已接收，开始投喂 %1g").arg(amount)
+                             : QString("投喂指令已接收，已加入投喂队列（前方还有 %1 份）")
+                                   .arg(m_feedQueue.size() - 1));
+        if (wasIdle)
+            startNextFeed();
+    }
+
+    void startNextFeed()
+    {
+        if (m_feedQueue.isEmpty()) {
+            m_feeding = false;
+            return;
+        }
+        const QPair<double, int> job = m_feedQueue.takeFirst();
         m_feeding = true;
-        m_pendingFeedAmount = amount;
-        m_pendingFeedSeq = seq;
-        sendResponse("feed", seq, true, "投喂指令已接收，开始投喂 " + QString::number(amount) + "g");
+        m_pendingFeedAmount = job.first;
+        m_pendingFeedSeq = job.second;
         m_feedingTimer->start(3000); // 模拟 3 秒投喂过程
     }
 
@@ -273,6 +293,7 @@ private:
     int m_pendingFeedSeq = -1;
     int m_seq = 0;
     QJsonObject m_thresholds;
+    QVector<QPair<double, int> > m_feedQueue; // (份量g, 命令序号) 投喂队列
 };
 
 int main(int argc, char *argv[])

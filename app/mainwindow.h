@@ -56,7 +56,8 @@ private:
     bool m_tempLowActive = false;
     bool m_foodLowActive = false;
     bool m_waterLowActive = false;
-    int m_lastFeedRecordId = -1;
+    // 命令序号 → 投喂记录ID 的映射，用于将应答/完成事件精确回写到对应记录
+    QHash<int, int> m_seqToRecord;
 };
 
 #endif // MAINWINDOW_H

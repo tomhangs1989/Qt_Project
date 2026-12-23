@@ -65,13 +65,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
 
     // 页面交互
-    connect(m_dashboard, &DashboardPage::quickFeed, this, [this](int amount) {
-        QList<QJsonObject> pets = m_db->pets();
+    connect(m_dashboard, &DashboardPage::quickFeedAll, this, [this]() {
+        const QList<QJsonObject> pets = m_db->pets();
         if (pets.isEmpty()) {
             QMessageBox::information(this, "提示", "请先在宠物档案中添加宠物。");
             return;
         }
-        manualFeed(pets.first().value("id").toInt(), pets.first().value("name").toString(), amount);
+        if (!m_link->isDeviceConnected()) {
+            QMessageBox::warning(this, "提示", "喂食器设备未连接，无法下发投喂命令。\n请先启动设备模拟器。");
+            return;
+        }
+        for (const QJsonObject &pet : pets)
+            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, true);
+        addDashboardEvent("info", QString("一键投喂：已为 %1 只宠物各下发 30g 投喂命令").arg(pets.size()));
     });
     connect(m_feeding, &FeedingPage::feedRequested, this,
             [this](int petId, const QString &petName, int amount) {
@@ -170,8 +176,10 @@ void MainWindow::onEvent(const QJsonObject &obj)
     QString event = payload.value("event").toString();
     if (event == "feed_completed") {
         double amount = payload.value("amount").toDouble();
-        if (m_lastFeedRecordId > 0) {
-            m_db->updateFeedingRecordStatus(m_lastFeedRecordId, "已完成");
+        const int cmdSeq = payload.value("cmd_seq").toInt(-1);
+        const int recordId = m_seqToRecord.take(cmdSeq);
+        if (recordId > 0) {
+            m_db->updateFeedingRecordStatus(recordId, "已完成");
             m_feeding->refreshRecords();
         }
         addDashboardEvent("info", QString("投喂完成 %1g，余粮 %2%")
@@ -188,9 +196,11 @@ void MainWindow::onResponse(const QJsonObject &obj)
     QJsonObject payload = obj.value("payload").toObject();
     QString result = payload.value("result").toString();
     QString message = payload.value("message").toString();
+    const int cmdSeq = obj.value("cmd_seq").toInt(-1);
     if (command == "feed" && result == "ok") {
-        if (m_lastFeedRecordId > 0) {
-            m_db->updateFeedingRecordStatus(m_lastFeedRecordId, "设备已响应");
+        const int recordId = m_seqToRecord.value(cmdSeq, -1);
+        if (recordId > 0) {
+            m_db->updateFeedingRecordStatus(recordId, "设备已响应");
             m_feeding->refreshRecords();
         }
     }
@@ -219,9 +229,9 @@ void MainWindow::onDeviceOffline(const QString &deviceId)
 
 void MainWindow::onCommandTimeout(int seq, const QString &command)
 {
-    Q_UNUSED(seq);
-    if (command == "feed" && m_lastFeedRecordId > 0) {
-        m_db->updateFeedingRecordStatus(m_lastFeedRecordId, "超时");
+    const int recordId = m_seqToRecord.take(seq);
+    if (command == "feed" && recordId > 0) {
+        m_db->updateFeedingRecordStatus(recordId, "超时");
         m_feeding->refreshRecords();
     }
     addDashboardEvent("error", "命令「" + command + "」应答超时");
@@ -234,11 +244,14 @@ void MainWindow::manualFeed(int petId, const QString &petName, int amount, bool 
             QMessageBox::warning(this, "提示", "喂食器设备未连接，无法下发投喂命令。\n请先启动设备模拟器。");
         return;
     }
-    int recordId = m_db->addFeedingRecord(petId, petName, amount, "手动", "已发送");
-    m_lastFeedRecordId = recordId;
+    const int recordId = m_db->addFeedingRecord(petId, petName, amount, "手动", "已发送");
     QJsonObject params;
     params.insert("amount", amount);
-    m_link->sendCommand("feed", params);
+    const int seq = m_link->sendCommand("feed", params);
+    if (seq > 0)
+        m_seqToRecord.insert(seq, recordId);
+    else
+        m_db->updateFeedingRecordStatus(recordId, "发送失败");
     m_feeding->refreshRecords();
     addDashboardEvent("info", QString("已下发投喂命令: %1 %2g").arg(petName).arg(amount));
     updateStatistics();
@@ -313,13 +326,14 @@ void MainWindow::addDashboardEvent(const QString &level, const QString &message)
 void MainWindow::captureAll(const QString &dir)
 {
     QDir().mkpath(dir);
-    // 触发一次投喂，形成完整“命令下发→应答→投喂完成”证据链
+    // 触发一键投喂全部（与首页按钮同一 manualFeed 链路），形成完整"命令下发→应答→投喂完成"证据链
     if (m_link->isDeviceConnected()) {
-        QList<QJsonObject> pets = m_db->pets();
-        if (!pets.isEmpty())
-            manualFeed(pets.first().value("id").toInt(), pets.first().value("name").toString(), 30, true);
+        const QList<QJsonObject> pets = m_db->pets();
+        for (const QJsonObject &pet : pets)
+            manualFeed(pet.value("id").toInt(), pet.value("name").toString(), 30, true);
     }
-    QTimer::singleShot(4000, this, [this, dir]() {
+    // 多份粮食按队列依次投喂（每份约 3s），等待足够时间保证记录全部流转为"已完成"
+    QTimer::singleShot(8000, this, [this, dir]() {
         const QStringList names = {"dashboard", "pets", "feeding", "environment", "log"};
         for (int i = 0; i < m_nav->count(); ++i) {
             m_nav->setCurrentRow(i);
