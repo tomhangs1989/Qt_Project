@@ -158,7 +158,7 @@ void MainWindow::setupUi()
     m_nav = new QListWidget(central);
     m_nav->setFixedWidth(192);
     m_nav->setStyleSheet("QListWidget { background:#5D4037; color:#FFF8F0; border:none;"
-                         " font-size:16px; outline:none; }"
+                         " font-size:18px; outline:none; }"
                          "QListWidget::item { padding:16px 20px; border-bottom:1px solid #6D4C41; }"
                          "QListWidget::item:hover { background:#6D4C41; }"
                          "QListWidget::item:selected { background:#E67E22; color:#FFFFFF; }");

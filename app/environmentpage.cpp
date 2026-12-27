@@ -25,9 +25,9 @@ EnvironmentPage::EnvironmentPage(DatabaseManager *db, QWidget *parent) : QWidget
 {
     // 实时值
     m_tempValue = new QLabel("-- °C", this);
-    m_tempValue->setStyleSheet("font-size:28px; font-weight:bold; color:#E67E22;");
+    m_tempValue->setStyleSheet("font-size:32px; font-weight:bold; color:#E67E22;");
     m_humValue = new QLabel("-- %", this);
-    m_humValue->setStyleSheet("font-size:28px; font-weight:bold; color:#00897B;");
+    m_humValue->setStyleSheet("font-size:32px; font-weight:bold; color:#00897B;");
 
     QGroupBox *liveBox = new QGroupBox("当前环境", this);
     QHBoxLayout *liveLay = new QHBoxLayout(liveBox);

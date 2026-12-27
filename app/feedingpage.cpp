@@ -76,7 +76,7 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     m_amountSpin->setSuffix(" g");
     QPushButton *feedBtn = new QPushButton("立即投喂", feedBox);
     feedBtn->setStyleSheet("QPushButton { background:#EF6C00; color:white; font-weight:bold;"
-                           " font-size:15px; border-radius:8px; padding:10px 20px; }"
+                           " font-size:17px; border-radius:8px; padding:10px 20px; }"
                            "QPushButton:hover { background:#F57C00; }");
     connect(feedBtn, &QPushButton::clicked, this, [this]() {
         int petId = m_petCombo->currentData().toInt();
@@ -90,9 +90,9 @@ FeedingPage::FeedingPage(DatabaseManager *db, QWidget *parent) : QWidget(parent)
     QGroupBox *levelBox = new QGroupBox("设备余量", this);
     QFormLayout *levelForm = new QFormLayout(levelBox);
     m_foodValue = new QLabel("-- %", levelBox);
-    m_foodValue->setStyleSheet("font-size:17px; font-weight:bold; color:#2E7D32;");
+    m_foodValue->setStyleSheet("font-size:20px; font-weight:bold; color:#2E7D32;");
     m_waterValue = new QLabel("-- %", levelBox);
-    m_waterValue->setStyleSheet("font-size:17px; font-weight:bold; color:#1565C0;");
+    m_waterValue->setStyleSheet("font-size:20px; font-weight:bold; color:#1565C0;");
     m_foodBar = new QProgressBar(levelBox); m_foodBar->setRange(0, 100);
     m_waterBar = new QProgressBar(levelBox); m_waterBar->setRange(0, 100);
     levelForm->addRow("余粮", m_foodValue);
